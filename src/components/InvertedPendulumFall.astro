@@ -2,15 +2,50 @@
   <canvas
     width="720"
     height="420"
-    aria-label="Animation of an inverted pendulum falling under gravity"
+    aria-label="Cart and inverted pendulum simulation"
   ></canvas>
-  <button type="button" disabled>Reset</button>
+  <div class="cart-actions">
+    <button type="button" data-action="run" disabled>Run</button>
+    <button type="button" data-action="step" disabled>Step</button>
+    <button type="button" data-action="reset" disabled>Reset</button>
+  </div>
+  <details class="cart-settings">
+    <summary>Settings</summary>
+    <div class="cart-controls">
+      <label>Position (m)<input data-setting="x" type="number" value="0" step="0.1" /></label>
+      <label>Angle (deg)<input data-setting="angle" type="number" value="9.17" step="1" /></label>
+      <label>Kp<input data-setting="kp" type="number" value="0" step="0.1" /></label>
+      <label>Ki<input data-setting="ki" type="number" value="0" step="0.1" /></label>
+      <label>Kd<input data-setting="kd" type="number" value="0" step="0.1" /></label>
+    </div>
+    <output data-telemetry aria-label="Simulation state"></output>
+  </details>
   <p data-pendulum-status role="status">Loading simulation…</p>
 </div>
 
 <script>
-  import source from "../../simulations/pendulum/browser.py?raw";
   import { mountPendulums } from "../lib/browser-pendulum";
 
-  mountPendulums(source);
+  const sources = import.meta.glob("../../simulations/pendulum/{models,dynamics,controller,simulation,browser}.py", {
+    query: "?raw", import: "default", eager: true
+  }) as Record<string, string>;
+  mountPendulums(sources);
 </script>
+
+<style>
+  .pendulum-demo { position: relative; }
+  .pendulum-demo canvas { border: 0; border-radius: 0; }
+  .cart-controls { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+  .cart-controls label { font-size: 0.75rem; color: var(--muted); }
+  .cart-controls input { display: block; width: 100%; margin-top: 0.35rem; padding: 0.5rem; border: 1px solid #ddd; border-radius: 3px; background: transparent; color: var(--text); font: inherit; }
+  .cart-actions { display: flex; justify-content: center; gap: 0.35rem; }
+  .cart-actions button { display: inline-block; margin: 0; padding: 0.4rem 0.8rem; background: transparent; border-color: transparent; font-size: 0.8rem; }
+  .cart-actions button:hover:not(:disabled) { background: #eef1f1; border-color: transparent; }
+  .cart-actions button:disabled { color: #aaa; cursor: default; }
+  .cart-actions button:focus-visible, summary:focus-visible { outline: 2px solid #365b65; outline-offset: 3px; }
+  .cart-settings { margin-top: 0.75rem; border-top: 1px solid #e6e6e6; }
+  summary { padding: 0.75rem 0; color: var(--soft); font-size: 0.75rem; cursor: pointer; }
+  output { display: block; margin: 0.75rem 0; color: var(--soft); font: 0.65rem/1.6 monospace; overflow-wrap: anywhere; }
+  .pendulum-demo [data-pendulum-status] { margin: 0.35rem 0; text-align: center; color: var(--soft); font-size: 0.7rem; }
+  @media (max-width: 35rem) { .cart-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>

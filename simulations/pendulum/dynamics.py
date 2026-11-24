@@ -1,24 +1,28 @@
-"""YOUR PHYSICS GOES HERE.
+"""Your coupled cart-pendulum equations go here.
 
-Convention: theta = 0 points straight up; clockwise angle/torque are positive.
-All inputs are SI units. The renderer uses length only for visual geometry.
-Choose your physical assumptions (point mass, rigid rod, friction, etc.).
+x and force are positive right. theta is clockwise-positive from upright.
+The actuator applies horizontal force to the cart, not torque at the pivot.
 """
 
 from .models import Parameters, Rates, State
 
 
-def derivatives(t: float, state: State, torque: float, params: Parameters) -> Rates:
-    """Return the two state derivatives at this instant.
+MODEL_READY = False  # Set True after implementing the coupled accelerations.
 
-    Available inputs:
-      t              simulation time (seconds)
-      state.theta    angle from upright (radians)
-      state.omega    angular velocity (radians/second)
-      torque         actuator torque (N m), limited by params.torque_limit
-      params         length, mass, gravity, damping, torque_limit
 
-    TODO: Write your kinematics and equation of motion here.
-    The placeholder intentionally holds the state fixed.
+def derivatives(t: float, state: State, force: float, params: Parameters) -> Rates:
+    """Return the four state derivatives in SI units.
+
+    Inputs: state.x, velocity, theta, omega; applied cart force (N);
+    params.cart_mass, mass (bob), length, gravity, cart_friction, damping
+    (pivot). Choose your physical assumptions and damping laws.
+
+    TODO: Solve for the coupled cart and angular accelerations.
+    The zero accelerations below are placeholders, not a physical model.
     """
-    return Rates(theta_dot=0.0, omega_dot=0.0)
+    return Rates(
+        x_dot=state.velocity,
+        velocity_dot=0.0,  # YOUR CART ACCELERATION
+        theta_dot=state.omega,
+        omega_dot=0.0,  # YOUR ANGULAR ACCELERATION
+    )

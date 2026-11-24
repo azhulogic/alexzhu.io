@@ -17,7 +17,9 @@ class Sample:
     theta: float
     omega: float
     target: float
-    torque: float
+    force: float
+    x: float
+    velocity: float
 
 
 class Simulation:
@@ -39,31 +41,34 @@ class Simulation:
     def reset(self) -> None:
         self.state = self.initial
         self.time = 0.0
-        self.torque = 0.0
+        self.force = 0.0
         self.controller.reset()
         self.history = [self.sample()]
 
     def sample(self) -> Sample:
-        return Sample(self.time, self.state.theta, self.state.omega, self.target, self.torque)
+        return Sample(self.time, self.state.theta, self.state.omega, self.target,
+                      self.force, self.state.x, self.state.velocity)
 
     def step(self, dt: float) -> Sample:
         if not math.isfinite(dt) or dt <= 0:
             raise ValueError("Time step must be finite and positive.")
         command = float(self.controller.compute(self.time, self.state, self.target, dt, self.params))
         if not math.isfinite(command):
-            raise ValueError("Controller returned a non-finite torque.")
-        torque = max(-self.params.torque_limit, min(self.params.torque_limit, command))
-        rates = self.model(self.time, self.state, torque, self.params)
+            raise ValueError("Controller returned a non-finite force.")
+        force = max(-self.params.force_limit, min(self.params.force_limit, command))
+        rates = self.model(self.time, self.state, force, self.params)
         # Explicit Euler is just the default integrator; replace it if desired.
         next_state = State(
             theta=self.state.theta + dt * rates.theta_dot,
             omega=self.state.omega + dt * rates.omega_dot,
+            x=self.state.x + dt * rates.x_dot,
+            velocity=self.state.velocity + dt * rates.velocity_dot,
         )
-        if not all(math.isfinite(value) for value in (next_state.theta, next_state.omega)):
+        if not all(math.isfinite(value) for value in (next_state.theta, next_state.omega, next_state.x, next_state.velocity)):
             raise ValueError("Dynamics produced a non-finite state.")
         self.state = next_state
         self.time += dt
-        self.torque = torque
+        self.force = force
         sample = self.sample()
         self.history.append(sample)
         return sample
@@ -71,6 +76,7 @@ class Simulation:
     def export_csv(self, path: str | Path) -> None:
         with open(path, "w", newline="", encoding="utf-8") as output:
             writer = csv.writer(output)
-            writer.writerow(["time_s", "theta_rad", "omega_rad_s", "target_rad", "torque_Nm"])
+            writer.writerow(["time_s", "theta_rad", "omega_rad_s", "target_rad", "force_N", "x_m", "velocity_m_s"])
             for sample in self.history:
-                writer.writerow([sample.time, sample.theta, sample.omega, sample.target, sample.torque])
+                writer.writerow([sample.time, sample.theta, sample.omega, sample.target,
+                                 sample.force, sample.x, sample.velocity])

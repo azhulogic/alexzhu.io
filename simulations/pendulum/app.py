@@ -5,6 +5,7 @@ import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+from .browser import cart_geometry
 from .controller import Controller
 from .models import Parameters, State
 from .simulation import Simulation
@@ -15,9 +16,9 @@ class PendulumApp:
 
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("Pendulum sandbox")
-        self.root.geometry("980x720")
-        self.root.minsize(760, 600)
+        self.root.title("Cart-pendulum sandbox")
+        self.root.geometry("1060x850")
+        self.root.minsize(900, 800)
         self.running = False
         self.accumulator = 0.0
         self.last_clock = time.perf_counter()
@@ -29,7 +30,7 @@ class PendulumApp:
         shell.pack(fill="both", expand=True)
         shell.columnconfigure(0, weight=1)
         shell.rowconfigure(1, weight=1)
-        ttk.Label(shell, text="Inverted pendulum", font=("Segoe UI", 18, "bold")).grid(row=0, column=0, sticky="w")
+        ttk.Label(shell, text="Cart and inverted pendulum", font=("Segoe UI", 18, "bold")).grid(row=0, column=0, sticky="w")
         ttk.Label(shell, text="Local Python sandbox", foreground="#666").grid(row=0, column=1, sticky="e")
 
         self.canvas = tk.Canvas(shell, background="#fafafa", highlightthickness=1, highlightbackground="#ddd", height=360)
@@ -37,14 +38,18 @@ class PendulumApp:
         controls = ttk.Frame(shell, width=220)
         controls.grid(row=1, column=1, sticky="n", pady=(18, 12))
         entries = [
+            ("Cart position (m)", "x", 0),
+            ("Cart speed (m/s)", "velocity", 0),
+            ("Cart mass (kg)", "cart_mass", 1),
+            ("Cart friction (N s/m)", "cart_friction", 0),
             ("Initial angle (deg)", "theta", math.degrees(0.16)),
             ("Initial speed (deg/s)", "omega", 0),
             ("Target angle (deg)", "target", 0),
             ("Length (m)", "length", 1.8),
-            ("Mass (kg)", "mass", 0.2),
+            ("Bob mass (kg)", "mass", 0.2),
             ("Gravity (m/s²)", "gravity", 9.81),
-            ("Damping", "damping", 0.05),
-            ("Torque limit (N m)", "limit", 10),
+            ("Pivot damping", "damping", 0.05),
+            ("Force limit (N)", "limit", 10),
             ("Kp", "kp", 0), ("Ki", "ki", 0), ("Kd", "kd", 0),
         ]
         for row, (label, key, value) in enumerate(entries):
@@ -66,7 +71,7 @@ class PendulumApp:
         self.trace = tk.Canvas(shell, background="#fafafa", height=140, highlightthickness=1, highlightbackground="#ddd")
         self.trace.grid(row=4, column=0, columnspan=2, sticky="ew")
         ttk.Label(shell, text="Angle (solid) / target (dashed) · last 10 simulated seconds", foreground="#666").grid(row=5, column=0, columnspan=2, sticky="w", pady=(5, 10))
-        ttk.Label(shell, text="Add your equations in dynamics.py and controller.py. Placeholders hold the state fixed.", wraplength=850, foreground="#666").grid(row=6, column=0, columnspan=2, sticky="w")
+        ttk.Label(shell, text="Add coupled accelerations in dynamics.py. Controller output is horizontal cart force (N).", wraplength=850, foreground="#666").grid(row=6, column=0, columnspan=2, sticky="w")
 
         self.root.bind("<space>", self.keyboard_toggle)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
@@ -91,13 +96,13 @@ class PendulumApp:
             values = {key: float(variable.get()) for key, variable in self.fields.items()}
             if not all(math.isfinite(value) for value in values.values()):
                 raise ValueError("All settings must be finite numbers.")
-            if any(values[key] <= 0 for key in ("length", "mass", "limit")):
-                raise ValueError("Length, mass, and torque limit must be positive.")
-            if values["damping"] < 0 or values["gravity"] < 0:
-                raise ValueError("Gravity and damping must be nonnegative.")
+            if any(values[key] <= 0 for key in ("length", "mass", "cart_mass", "limit")):
+                raise ValueError("Length, masses, and force limit must be positive.")
+            if values["damping"] < 0 or values["gravity"] < 0 or values["cart_friction"] < 0:
+                raise ValueError("Gravity, friction, and damping must be nonnegative.")
             self.sim = Simulation(
-                initial=State(math.radians(values["theta"]), math.radians(values["omega"])),
-                params=Parameters(values["length"], values["mass"], values["gravity"], values["damping"], values["limit"]),
+                initial=State(theta=math.radians(values["theta"]), omega=math.radians(values["omega"]), x=values["x"], velocity=values["velocity"]),
+                params=Parameters(length=values["length"], mass=values["mass"], gravity=values["gravity"], damping=values["damping"], cart_mass=values["cart_mass"], cart_friction=values["cart_friction"], force_limit=values["limit"]),
                 controller=Controller(kp=values["kp"], ki=values["ki"], kd=values["kd"]),
                 target=math.radians(values["target"]),
             )
@@ -144,13 +149,16 @@ class PendulumApp:
     def draw(self) -> None:
         width, height = max(self.canvas.winfo_width(), 100), max(self.canvas.winfo_height(), 100)
         self.canvas.delete("all")
-        x, y = width / 2, height / 2
-        radius = min(width / 2 - 35, height / 2 - 35)
+        x, y, radius, scale = cart_geometry(self.sim.state, self.sim.params, width, height)
         bob_x = x + radius * math.sin(self.sim.state.theta)
         bob_y = y - radius * math.cos(self.sim.state.theta)
         target_x = x + radius * math.sin(self.sim.target)
         target_y = y - radius * math.cos(self.sim.target)
-        self.canvas.create_line(24, y, width - 24, y, fill="#ddd")
+        cart_width = max(32, 0.6 * scale)
+        self.canvas.create_line(24, y + 26, width - 24, y + 26, fill="#ddd")
+        self.canvas.create_rectangle(x - cart_width / 2, y, x + cart_width / 2, y + 18, fill="#365b65", outline="")
+        for wheel_x in (x - cart_width / 3, x + cart_width / 3):
+            self.canvas.create_oval(wheel_x - 5, y + 16, wheel_x + 5, y + 26, fill="#222", outline="")
         self.canvas.create_oval(x - radius, y - radius, x + radius, y + radius, outline="#eee", dash=(3, 5))
         self.canvas.create_line(x, y, target_x, target_y, fill="#a6b4b8", width=2, dash=(5, 5))
         self.canvas.create_line(x, y, bob_x, bob_y, width=6, fill="#222", capstyle="round")
@@ -158,7 +166,7 @@ class PendulumApp:
         self.canvas.create_oval(bob_x - 12, bob_y - 12, bob_x + 12, bob_y + 12, fill="#365b65", outline="")
         self.canvas.create_text(14, 14, anchor="nw", text="0° upright · clockwise positive", fill="#777")
         self.canvas.create_text(14, height - 14, anchor="sw", text=f"Length: {self.sim.params.length:g} m (drawing scaled to fit)", fill="#777")
-        self.telemetry.set(f"t {self.sim.time:7.2f} s    θ {math.degrees(self.sim.state.theta):8.2f}°    ω {math.degrees(self.sim.state.omega):8.2f}°/s    u {self.sim.torque:7.3f} N m")
+        self.telemetry.set(f"t {self.sim.time:7.2f} s    θ {math.degrees(self.sim.state.theta):8.2f}°    ω {math.degrees(self.sim.state.omega):8.2f}°/s    x {self.sim.state.x:6.2f} m    v {self.sim.state.velocity:6.2f} m/s    F {self.sim.force:7.3f} N")
         self.draw_trace()
 
     def draw_trace(self) -> None:

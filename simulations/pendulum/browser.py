@@ -1,77 +1,95 @@
+"""Browser simulation adapter; physics/controller are shared with the desktop app."""
+
 import math
-from typing import Any
+import json
+
+from . import dynamics
+from .controller import Controller
+from .models import Parameters, State
+from .simulation import Simulation
+
+
+def cart_geometry(state: State, params: Parameters, width: float, height: float):
+    """Keep the cart in view without changing its physical position."""
+    half_view = max(params.track_width / 2, abs(state.x) + params.length + 0.6)
+    scale = min((width - 60) / (2 * half_view), (height - 120) / (2 * params.length))
+    return width / 2 + state.x * scale, height / 2, params.length * scale, scale
 
 
 class Pendulum:
+    DT = 1 / 240
+
     def __init__(self) -> None:
-        self.initial_angle = 0.16
-        self.length = 1.8
-        self.gravity = 9.81
-        self.damping = 0.05
-        self.time_scale = 1.25
-        self.reset()
+        self.sim = Simulation()
+        self.running = False
+        self.pause_clock()
+
+    def model_ready(self) -> bool:
+        return dynamics.MODEL_READY
+
+    def is_running(self) -> bool:
+        return self.running
+
+    def configure(self, x: float, angle_degrees: float, kp: float, ki: float, kd: float) -> None:
+        if not all(math.isfinite(value) for value in (x, angle_degrees, kp, ki, kd)):
+            raise ValueError("Settings must be finite numbers.")
+        self.sim = Simulation(
+            initial=State(theta=math.radians(angle_degrees), x=x),
+            params=self.sim.params,
+            controller=Controller(kp=kp, ki=ki, kd=kd),
+        )
+        self.running = False
+        self.pause_clock()
 
     def reset(self) -> None:
-        self.theta = self.initial_angle
-        self.omega = 0.0
-        self.last_time: float | None = None
+        self.sim.reset()
+        self.running = False
+        self.pause_clock()
+
+    def toggle(self) -> None:
+        if not self.model_ready():
+            return
+        self.running = not self.running
+        self.pause_clock()
+
+    def single_step(self) -> None:
+        self.running = False
+        self.pause_clock()
+        if self.model_ready():
+            self.sim.step(self.DT)
 
     def pause_clock(self) -> None:
-        """Resume from the same state after a browser back/forward navigation."""
-        self.last_time = None
-
-    def acceleration(self) -> float:
-        """Current demo dynamics. Replace or extend this with your model."""
-        return (self.gravity / self.length) * math.sin(self.theta)
-
-    def step(self, dt: float) -> None:
-        """One integration step, preserving the original JavaScript demo."""
-        if not math.isfinite(dt) or dt < 0:
-            raise ValueError("Time step must be finite and nonnegative.")
-        self.omega += self.acceleration() * dt
-        self.omega *= 1 - self.damping * dt
-        self.theta += self.omega * dt
+        self.last_time: float | None = None
+        self.accumulator = 0.0
 
     def advance(self, now_ms: float) -> None:
-        """Convert animation timestamps to capped, scaled simulation steps."""
+        if not math.isfinite(now_ms):
+            raise ValueError("Animation time must be finite.")
         if self.last_time is None:
             self.last_time = now_ms
-        dt = max(0.0, min((now_ms - self.last_time) / 1000, 0.033)) * self.time_scale
+            return
+        elapsed = max(0.0, min((now_ms - self.last_time) / 1000, 0.1))
         self.last_time = now_ms
-        self.step(dt)
+        if not self.running or not self.model_ready():
+            return
+        self.accumulator += elapsed
+        while self.accumulator + 1e-12 >= self.DT:
+            self.sim.step(self.DT)
+            self.accumulator = max(0.0, self.accumulator - self.DT)
+        # Browser animation does not need an unbounded telemetry history.
+        if len(self.sim.history) > 2401:
+            self.sim.history = self.sim.history[-2401:]
 
-    def draw(self, ctx: Any, width: float, height: float) -> None:
-        """Draw through the browser's CanvasRenderingContext2D bridge."""
-        length_pixels = self.length * 100
-        pivot_x, pivot_y = width / 2, height - 70
-        bob_x = pivot_x + length_pixels * math.sin(self.theta)
-        bob_y = pivot_y - length_pixels * math.cos(self.theta)
+    def telemetry(self) -> str:
+        s = self.sim.state
+        return (f"t {self.sim.time:.2f} s   x {s.x:.2f} m   v {s.velocity:.2f} m/s   "
+                f"angle {math.degrees(s.theta):.1f} deg   force {self.sim.force:.2f} N")
 
-        ctx.clearRect(0, 0, width, height)
-        ctx.fillStyle = "#fafafa"
-        ctx.fillRect(0, 0, width, height)
-
-        ctx.strokeStyle = "#d9d9d9"
-        ctx.lineWidth = 2
-        ctx.beginPath()
-        ctx.moveTo(80, pivot_y)
-        ctx.lineTo(width - 80, pivot_y)
-        ctx.stroke()
-
-        ctx.strokeStyle = "#111"
-        ctx.lineWidth = 8
-        ctx.lineCap = "round"
-        ctx.beginPath()
-        ctx.moveTo(pivot_x, pivot_y)
-        ctx.lineTo(bob_x, bob_y)
-        ctx.stroke()
-
-        ctx.fillStyle = "#111"
-        ctx.beginPath()
-        ctx.arc(pivot_x, pivot_y, 8, 0, math.tau)
-        ctx.fill()
-
-        ctx.fillStyle = "#444"
-        ctx.beginPath()
-        ctx.arc(bob_x, bob_y, 16, 0, math.tau)
-        ctx.fill()
+    def snapshot_json(self) -> str:
+        """One small state transfer per frame; PixiJS owns the browser drawing."""
+        return json.dumps({
+            "x": self.sim.state.x,
+            "theta": self.sim.state.theta,
+            "length": self.sim.params.length,
+            "trackWidth": self.sim.params.track_width,
+        })

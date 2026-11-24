@@ -4,13 +4,15 @@ type Props = {
   bodyClass?: string;
   canonicalPath?: string;
   showTitle?: boolean;
+  noindex?: boolean;
 };
 
 const {
   title = "alexzhu.io",
   bodyClass = "subpage",
   canonicalPath = "/",
-  showTitle = true
+  showTitle = true,
+  noindex = false
 } = Astro.props;
 
 const canonicalUrl = new URL(canonicalPath, Astro.site ?? "https://alexzhu.io").toString();
@@ -21,6 +23,7 @@ const canonicalUrl = new URL(canonicalPath, Astro.site ?? "https://alexzhu.io").
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    {noindex && <meta name="robots" content="noindex">}
     <meta http-equiv="upgrade-insecure-requests">
     <title>{title}</title>
     <link rel="canonical" href={canonicalUrl}>

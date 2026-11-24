@@ -101,7 +101,8 @@
     "routeDistanceMiles": 6.75,
     "routeSourceUrl": "https://www.14ers.com/route.php?route=quan1",
     "routeStatsBasis": "standard-round-trip",
-    "notes": "Backcountry ski attempt; turned around"
+    "notes": "Backcountry ski attempt; turned around",
+    "seasonOrder": 2
   },
   {
     "name": "Guadalupe Peak",
