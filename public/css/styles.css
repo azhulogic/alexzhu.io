@@ -41,11 +41,6 @@ a:focus-visible {
   text-decoration: underline;
 }
 
-.site-title,
-.home-page h1 {
-  font-family: "Newsreader", Georgia, serif;
-}
-
 .site-header {
   width: 100%;
   display: flex;
