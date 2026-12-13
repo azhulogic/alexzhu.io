@@ -245,7 +245,7 @@ a:focus-visible {
 
 #typed-word {
   color: var(--text);
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .cursor {
